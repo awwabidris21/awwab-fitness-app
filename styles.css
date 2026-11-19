@@ -454,3 +454,9 @@ details.sched[open] summary { margin-bottom: 8px; }
 .seg.ctabs button { font-size: 10.5px; letter-spacing: .02em; padding: 0 2px; min-width: 0; }
 .cdot { display: inline-block; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--bad); color: #fff; font-size: 10px; line-height: 16px; margin-left: 3px; text-align: center; vertical-align: 1px; box-sizing: border-box; }
 .cdot:empty { min-width: 8px; width: 8px; height: 8px; padding: 0; }
+
+/* welcome card: never clip on a short screen, keep "Let's go" reachable, tap outside to close */
+.welcome { display: flex; align-items: flex-start; justify-content: center; }
+.wcard { margin: auto; max-height: calc(100% - 4px); overflow-y: auto; padding-bottom: 0; }
+.wcard #welcomeok { position: sticky; bottom: 0; margin-bottom: 0; box-shadow: 0 -10px 14px var(--paper); }
+.wcard .wstep { margin: 9px 0; }

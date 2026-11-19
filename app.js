@@ -68,7 +68,14 @@ window.startClient = function (ctx) {
     });
     return scheduled(k) === "Rest" ? "Rest" : cyc[p];
   }
-  const workoutFor = k => (S.days[k] && S.days[k].workout) || (C.rotation ? rotDefault(k) : scheduled(k));
+  // A saved session name (or the schedule) that no longer exists in the plan, e.g. after the coach changes the split, falls back so Training never crashes.
+  const workoutFor = k => {
+    const known = n => n === "Rest" || !!(C.workouts && C.workouts[n]);
+    const saved = S.days[k] && S.days[k].workout;
+    if (saved && known(saved)) return saved;
+    const w = C.rotation ? rotDefault(k) : scheduled(k);
+    return known(w) ? w : "Rest";
+  };
   const peek = k => S.days[k] || { meals: [], water: 0 };
 
   const weekNum = () => Math.min(C.totalWeeks, Math.max(1, Math.floor((toDate(date) - toDate(C.startDate)) / 864e5 / 7) + 1));
@@ -1259,7 +1266,9 @@ window.startClient = function (ctx) {
       <div class="muted small" style="margin:10px 0">Tip: add this app to your home screen so it opens like a normal app.</div>
       <button class="btn" style="width:100%" id="welcomeok">Let's go</button></div>`;
     document.body.appendChild(el);
-    document.getElementById("welcomeok").onclick = () => { try { localStorage.setItem(key, "1"); } catch (e) {} el.remove(); };
+    const dismiss = () => { try { localStorage.setItem(key, "1"); } catch (e) {} el.remove(); };
+    document.getElementById("welcomeok").onclick = dismiss;
+    el.addEventListener("click", e => { if (e.target === el) dismiss(); });
   }
 
   render();
