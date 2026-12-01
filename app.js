@@ -586,6 +586,94 @@ window.startClient = function (ctx) {
       return `<div class="wday ${cls} ${k === realToday ? "today" : ""}"><span class="wl">${toDate(k).toLocaleDateString(undefined, { weekday: "narrow" })}</span><span class="wc" style="--p:${Math.round(sc * 100)}">${sc >= 1 ? "&#10003;" : ""}</span></div>`;
     }).join("") + `</div>`;
   }
+  /* ---------- reminders: the strip on Home and phone notifications ---------- */
+  function dueNow(d, wk) {
+    if (date !== realToday || (C.startDate && realToday < C.startDate)) return [];
+    const hr = new Date().getHours(), out = [];
+    const ate = (d.meals || []).some(Boolean) || (d.foods || []).length > 0;
+    const mealsLeft = C.meals.length ? C.meals.some((_, i) => !(d.meals || [])[i]) : !ate;
+    const add = (label, go, focus) => out.push({ label, go, focus });
+    if (!d.weight) add("Weigh in", "", "weight");
+    if (F.sleepLog !== false && !d.sleepHrs) add("Log your sleep", "", "sleep");
+    if (hr >= 12 && !ate) add("Log your food", "meals");
+    if (hr >= 16 && wk !== "Rest" && !workoutDone(date, wk)) add("Log your workout", "training");
+    if (hr >= 16 && (d.water || 0) < C.targets.water / 2) add("Drink water", "meals");
+    if (hr >= 20) {
+      if (ate && mealsLeft) add("Finish your food log", "meals");
+      if (!d.steps) add("Log your steps", "", "steps");
+      if (!checkinDone(d)) add("Do your check-in", "", "checkin");
+    }
+    return out;
+  }
+  function reminderStrip(d, wk) {
+    const due = dueNow(d, wk);
+    if (!due.length) return "";
+    return `<div class="remind" role="region" aria-label="Reminders"><div class="remind-h">Don't forget</div><div class="remind-l">${due.map(x => x.go
+      ? `<button class="remchip" data-go="${x.go}">${esc(x.label)}</button>`
+      : `<button class="remchip" data-act="remfocus" data-f2="${x.focus}">${esc(x.label)}</button>`).join("")}</div></div>`;
+  }
+  const isDemo = String(ctx.userId || "").indexOf("demo") === 0;
+  const pushOk = () => !ctx.readOnly && !isDemo && "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && typeof PUSH_URL === "string" && !!PUSH_URL;
+  let pushOn = false, pushMsg = "", pushBusy = false;
+  const keyBytes = k => Uint8Array.from(atob((k + "=".repeat((4 - k.length % 4) % 4)).replace(/-/g, "+").replace(/_/g, "/")), c => c.charCodeAt(0));
+  async function storeSub(sub) {
+    const j = sub.toJSON();
+    const { error } = await ctx.sb.from("push_subscriptions").upsert({ endpoint: j.endpoint, user_id: ctx.userId, p256dh: j.keys.p256dh, auth: j.keys.auth, tz: Intl.DateTimeFormat().resolvedOptions().timeZone || "America/Chicago" }, { onConflict: "endpoint" });
+    if (error) throw error;
+  }
+  async function pushInit() {
+    if (!pushOk() || Notification.permission !== "granted") return;
+    try {
+      if (localStorage.getItem("reminders") === "off") return;
+      const reg = await navigator.serviceWorker.register("sw.js");
+      const sub = await reg.pushManager.getSubscription();
+      if (sub) { await storeSub(sub); pushOn = true; render(); }
+    } catch (e) {}
+  }
+  async function pushEnable() {
+    if (!pushOk() || pushBusy) return;
+    pushBusy = true; pushMsg = "";
+    try {
+      // must be the first await so the phone sees it as coming from the tap
+      const perm = await Notification.requestPermission();
+      if (perm !== "granted") { pushMsg = "Notifications are blocked. Allow them for Awwab Fitness in your phone's settings."; }
+      else {
+        await navigator.serviceWorker.register("sw.js");
+        const reg = await navigator.serviceWorker.ready;
+        const { publicKey } = await (await fetch(PUSH_URL)).json();
+        const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(publicKey) }));
+        await storeSub(sub);
+        pushOn = true;
+        try { localStorage.setItem("reminders", "on"); } catch (e) {}
+      }
+    } catch (e) { pushMsg = "Couldn't turn on reminders. Check your connection and try again."; }
+    pushBusy = false; render();
+  }
+  async function pushDisable() {
+    try {
+      const reg = await navigator.serviceWorker.getRegistration();
+      const sub = reg && (await reg.pushManager.getSubscription());
+      if (sub) { await ctx.sb.from("push_subscriptions").delete().eq("endpoint", sub.endpoint); await sub.unsubscribe(); }
+    } catch (e) {}
+    pushOn = false;
+  }
+  function pushCard() {
+    if (!pushOk() || pushOn || Notification.permission === "denied") return "";
+    let off = false; try { off = localStorage.getItem("reminders") === "off" || localStorage.getItem("remindHint") === "1"; } catch (e) {}
+    const standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone;
+    if (off || (/iphone|ipad|ipod/i.test(navigator.userAgent) && !standalone)) return "";
+    return `<div class="card note"><div class="eyebrow">Reminders</div>Get a nudge when something isn't logged yet: morning, midday, evening and before bed.
+      ${pushMsg ? `<div class="err small" style="margin-top:8px">${esc(pushMsg)}</div>` : ""}
+      <div class="btns"><button class="btn" data-act="pushon">Turn on reminders</button><button class="btn ghost" data-act="pushlater">Not now</button></div></div>`;
+  }
+  function pushSetting() {
+    const ios = /iphone|ipad|ipod/i.test(navigator.userAgent), standalone = (window.matchMedia && matchMedia("(display-mode: standalone)").matches) || navigator.standalone;
+    if (ios && !standalone) return `<div class="card"><h3>Reminders</h3><div class="muted small">To get notifications on iPhone, first add this app to your home screen (Share, then Add to Home Screen) and open it from there.</div></div>`;
+    if (!pushOk()) return "";
+    return `<div class="card"><div class="rowline"><div><h3>Reminders</h3><div class="muted small">Up to 4 notifications a day, only for what you haven't logged.</div></div><button class="btn ${pushOn ? "" : "ghost"}" data-act="${pushOn ? "pushoff" : "pushon"}">${pushOn ? "On" : "Off"}</button></div>
+      ${pushMsg ? `<div class="err small" style="margin-top:8px">${esc(pushMsg)}</div>` : ""}</div>`;
+  }
+
   function viewHome() {
     const d = dayRec(date);
     const done = consumed(d);
@@ -597,7 +685,9 @@ window.startClient = function (ctx) {
     const first = C.name || "";
     const fr = firstRun(), pre = !!C.startDate && realToday < C.startDate;
     let h = header(date === realToday ? (fr ? `Welcome, ${first}` : `${greet}, ${first}`) : toDate(date).toLocaleDateString(undefined, { weekday: "long" }), niceDate(date));
+    h += reminderStrip(d, workoutFor(date));
     h += installCard();
+    h += pushCard();
 
     // one list for the whole day: type into a row to log it, tap a row to open it
     const wk = workoutFor(date), exs = C.workouts[wk] || [];
@@ -836,6 +926,7 @@ window.startClient = function (ctx) {
       <label class="field" for="pw2" style="margin-top:10px">Type it again</label><input id="pw2" type="password" autocomplete="new-password">
       ${pwMsg ? `<div class="${pwOk ? "muted" : "err"} small" style="margin-top:8px">${esc(pwMsg)}</div>` : ""}
       <div class="btns"><button class="btn" data-act="setpw">Update password</button></div></div>
+      ${pushSetting()}
       <div class="card"><div class="rowline"><div><h3>Rest timer</h3><div class="muted small">Starts after you log a set so you know when to lift again.</div></div><button class="btn ${restOn() ? "" : "ghost"}" data-act="resttoggle">${restOn() ? "On" : "Off"}</button></div></div>
       <div class="card"><h3>Your data</h3><div class="muted small">Download everything you've logged as a spreadsheet file.</div><div class="btns"><button class="btn ghost" data-act="mydata">Download my data (CSV)</button></div></div>`;
     h += `<div class="btns" style="margin-top:20px">${ctx.isSelf ? `<button class="btn" data-act="tocoach">Switch to coach view</button>` : ""}<button class="btn ghost" data-act="logout">Log out</button></div>`;
@@ -1077,7 +1168,15 @@ window.startClient = function (ctx) {
       if (tab === "notes") refreshMsgs().then(() => { if (tab === "notes") { render(); } markRead(); }).catch(() => {});
       return;
     }
-    if (t.dataset.act === "logout") { ctx.logout(); return; }
+    if (t.dataset.act === "logout") { if (pushOn) pushDisable().then(() => ctx.logout()); else ctx.logout(); return; }
+    if (t.dataset.act === "remfocus") {
+      const k = t.dataset.f2;
+      if (k === "checkin") { checkinOpen = true; render(); const el = document.querySelector('[data-row="checkin"]'); if (el) el.scrollIntoView({ block: "center" }); return; }
+      const el = document.getElementById(k); if (el) { el.focus(); el.scrollIntoView({ block: "center" }); } return;
+    }
+    if (t.dataset.act === "pushon") { pushEnable(); return; }
+    if (t.dataset.act === "pushoff") { try { localStorage.setItem("reminders", "off"); } catch (e) {} pushDisable().then(render); return; }
+    if (t.dataset.act === "pushlater") { try { localStorage.setItem("remindHint", "1"); } catch (e) {} render(); return; }
     if (t.dataset.act === "tocoach") { ctx.switchToCoach(); return; }
     if (t.dataset.act === "mydata") { myData(); return; }
     if (t.dataset.act === "fscan") { openScanner(); return; }
@@ -1274,4 +1373,5 @@ window.startClient = function (ctx) {
   render();
   showWelcome();
   updateDot();
+  pushInit();
 };

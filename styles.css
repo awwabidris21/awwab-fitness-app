@@ -460,3 +460,9 @@ details.sched[open] summary { margin-bottom: 8px; }
 .wcard { margin: auto; max-height: calc(100% - 4px); overflow-y: auto; padding-bottom: 0; }
 .wcard #welcomeok { position: sticky; bottom: 0; margin-bottom: 0; box-shadow: 0 -10px 14px var(--paper); }
 .wcard .wstep { margin: 9px 0; }
+
+/* reminders strip at the top of Home */
+.remind { margin: 14px 0 0; border: 1px solid var(--amber); border-radius: 8px; padding: 12px 12px 10px; }
+.remind-h { font-family: Cinzel, serif; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--amber); margin-bottom: 8px; }
+.remind-l { display: flex; flex-wrap: wrap; gap: 8px; }
+.remchip { font: inherit; font-size: 14px; font-weight: 600; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
