@@ -466,3 +466,6 @@ details.sched[open] summary { margin-bottom: 8px; }
 .remind-h { font-family: Cinzel, serif; font-size: 11px; letter-spacing: .16em; text-transform: uppercase; color: var(--amber); margin-bottom: 8px; }
 .remind-l { display: flex; flex-wrap: wrap; gap: 8px; }
 .remchip { font: inherit; font-size: 14px; font-weight: 600; color: inherit; background: transparent; border: 1px solid var(--line); border-radius: 999px; padding: 7px 12px; cursor: pointer; }
+
+.wcustom { display: flex; gap: 6px; align-items: center; margin-top: 14px; }
+.wcustom input { flex: 1; min-width: 0; }

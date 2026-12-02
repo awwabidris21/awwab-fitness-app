@@ -876,7 +876,8 @@ window.startClient = function (ctx) {
     const T = C.targets, w = d.water || 0;
     return `<div class="card watercard"><div class="rowline"><div><div class="eyebrow" style="margin:0 0 6px">Water</div><span class="big">${w}</span><span class="muted"> / ${T.water} oz</span></div>
       ${ctx.readOnly ? "" : `<div class="wbtns"><button class="btn sm" data-act="water" data-v="8">+8</button><button class="btn sm" data-act="water" data-v="16">+16</button><button class="btn sm" data-act="water" data-v="32">+32</button><button class="btn ghost sm" data-act="water" data-v="-8" aria-label="Remove 8 oz">&minus;8</button></div>`}</div>
-      <div class="bar ${w >= T.water ? "good" : ""}"><i style="width:${pctOf(w, T.water)}%"></i></div></div>`;
+      <div class="bar ${w >= T.water ? "good" : ""}"><i style="width:${pctOf(w, T.water)}%"></i></div>
+      ${ctx.readOnly ? "" : `<div class="wcustom"><input type="number" id="wcustom" inputmode="decimal" min="0" step="any" placeholder="Ounces" aria-label="Water amount in ounces"><button class="btn sm" data-act="wadd">Add</button><button class="btn ghost sm" data-act="wsub">Take off</button><button class="btn ghost sm" data-act="wset">Set total</button></div>`}</div>`;
   }
 
   /* ---------- MEALS ---------- */
@@ -1187,6 +1188,14 @@ window.startClient = function (ctx) {
     if (t.dataset.act === "installgo") { if (window.__bip) { window.__bip.prompt(); window.__bip = null; } render(); return; }
     if (t.dataset.act === "resttoggle") { try { localStorage.setItem("restTimer", restOn() ? "off" : "on"); } catch (e) {} if (!restOn()) restStop(); render(); return; }
     if (ctx.readOnly && !["prev", "next", "ciopen", "ciclose", "fpick", "fcancel", "foff", "how", "hclose", "hist", "ptab"].includes(t.dataset.act)) return;
+    if (["wadd", "wsub", "wset"].includes(t.dataset.act)) {
+      const el = document.getElementById("wcustom"), v = el ? parseFloat(el.value) : NaN;
+      if (!(v >= 0) || (v === 0 && t.dataset.act !== "wset") || v > 2000) { if (el) el.focus(); return; }
+      const dd = dayRec(date), cur = dd.water || 0, n = Math.round(v * 10) / 10;
+      dd.water = t.dataset.act === "wadd" ? cur + n : t.dataset.act === "wsub" ? Math.max(0, cur - n) : n;
+      dd.water = Math.round(dd.water * 10) / 10;
+      save(); render(); return;
+    }
     if (t.dataset.act === "setpw") { changePassword(); return; }
     if (t.dataset.act === "sendmsg") { sendMsg(); return; }
     const d = dayRec(date);
@@ -1311,6 +1320,7 @@ window.startClient = function (ctx) {
   });
   document.addEventListener("keydown", e => {
     if (e.key === "Enter" && e.target.id === "fq") { e.preventDefault(); searchOff(); return; }
+    if (e.key === "Enter" && e.target.id === "wcustom") { e.preventDefault(); const b = document.querySelector('[data-act="wadd"]'); if (b) b.click(); return; }
     if ((e.key === "Enter" || e.key === " ") && e.target.matches('[data-act="meal"]')) { e.preventDefault(); e.target.click(); }
   });
 
